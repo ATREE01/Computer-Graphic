@@ -2,17 +2,9 @@ public abstract class Material {
     Vector3 albedo = new Vector3(0.9, 0.9, 0.9);
     Shader shader;
 
-    Material() {
-        // TODO HW4
-        // In the Material, pass the relevant attribute variables and uniform variables
-        // you need.
-        // In the attribute variables, include relevant variables about vertices,
-        // and in the uniform, pass other necessary variables.
-        // Please note that a Material will be bound to the corresponding Shader.
-    }
+    Material() {}
 
     abstract Vector4[][] vertexShader(Triangle triangle, Matrix4 M);
-
     abstract Vector4 fragmentShader(Vector3 position, Vector4[] varing);
 
     void attachShader(Shader s) {
@@ -38,7 +30,6 @@ public class DepthMaterial extends Material {
 }
 
 public class PhongMaterial extends Material {
-    Vector3 Ka = new Vector3(0.3, 0.3, 0.3);
     float Kd = 0.5;
     float Ks = 0.5;
     float m = 20;
@@ -51,60 +42,78 @@ public class PhongMaterial extends Material {
         Matrix4 MVP = main_camera.Matrix().mult(M);
         Vector3[] position = triangle.verts;
         Vector3[] normal = triangle.normal;
-        Vector4[][] r = shader.vertex.main(new Object[] { position, normal }, new Object[] { MVP, M });
-        return r;
+        return shader.vertex.main(new Object[] { position, normal }, new Object[] { MVP, M });
     }
 
     Vector4 fragmentShader(Vector3 position, Vector4[] varing) {
-
-        return shader.fragment
-                .main(new Object[] { position, varing[0].xyz(), varing[1].xyz(), albedo, new Vector3(Kd, Ks, m) });
+        // varing[0] 是 w_position, varing[1] 是 w_normal
+        return shader.fragment.main(new Object[] { 
+            position, 
+            varing[0].xyz(), 
+            varing[1].xyz(), 
+            albedo, 
+            new Vector3(Kd, Ks, m) 
+        });
     }
-
 }
 
 public class FlatMaterial extends Material {
+    Vector3 kdksm = new Vector3(0.5, 0.5, 20);
+
     FlatMaterial() {
         shader = new Shader(new FlatVertexShader(), new FlatFragmentShader());
     }
 
     Vector4[][] vertexShader(Triangle triangle, Matrix4 M) {
         Matrix4 MVP = main_camera.Matrix().mult(M);
-        Vector3[] position = triangle.verts;
-
-        // TODO HW4
-        // pass the uniform you need into the shader.
-
-        Vector4[][] r = shader.vertex.main(new Object[] { position }, new Object[] { MVP });
-        return r;
+        return shader.vertex.main(
+            new Object[] { triangle.verts }, 
+            new Object[] { MVP, M }
+        );
     }
 
     Vector4 fragmentShader(Vector3 position, Vector4[] varing) {
-        return shader.fragment.main(new Object[] { position });
+        // 修正索引越界：VertexShader 回傳 {gl_Pos, w_pos, w_norm}
+        // 插值後的 varing[0] 是 w_pos, varing[1] 是 w_norm
+        return shader.fragment.main(new Object[] {
+            position,
+            varing[0].xyz(), // 世界座標
+            varing[1].xyz(), // 世界法線
+            albedo,
+            kdksm
+        });
     }
 }
-
 public class GouraudMaterial extends Material {
+    // 定義材質屬性
+    Vector3 albedo_val = new Vector3(0.9, 0.9, 0.9); // 基礎顏色 (偏白)
+    Vector3 kdksm_val = new Vector3(0.6, 0.4, 30.0); // Kd(漫射), Ks(鏡面), Shininess(高光)
+
     GouraudMaterial() {
         shader = new Shader(new GouraudVertexShader(), new GouraudFragmentShader());
     }
 
     Vector4[][] vertexShader(Triangle triangle, Matrix4 M) {
         Matrix4 MVP = main_camera.Matrix().mult(M);
-        Vector3[] position = triangle.verts;
-        
-        // TODO HW4
-        // pass the uniform you need into the shader.
-
-        Vector4[][] r = shader.vertex.main(new Object[] { position }, new Object[] { MVP });
-        return r;
+        // 將 頂點、法線、材質顏色、光照參數 包裝傳給 Vertex Shader
+        return shader.vertex.main(
+            new Object[] { triangle.verts, triangle.normal, albedo_val, kdksm_val }, 
+            new Object[] { MVP, M }
+        );
     }
 
     Vector4 fragmentShader(Vector3 position, Vector4[] varing) {
-        return shader.fragment.main(new Object[] { position });
+        // Gouraud Shading 的特性：Vertex Shader 算完顏色後，Rasterizer 會進行插值
+        // varing[0] 即為插值後的顏色 (pointColor)
+        
+        if (varing == null || varing.length < 1) {
+            return new Vector4(1, 0, 1, 1); // Debug: 紫色代表資料遺失
+        }
+
+        // 傳遞給 Fragment Shader: [0]是位置, [1]是顏色
+        return shader.fragment.main(new Object[] { position, varing[0].xyz() });
     }
 }
-
 public enum MaterialEnum {
     DM, FM, GM, PM;
 }
