@@ -190,33 +190,27 @@ public float getDepth(float x, float y, Vector3[] vertex) {
     // TODO HW3
     // You need to calculate the depth (z) in the triangle (vertex) based on the
     // positions x and y. and return the z value;
+    // Vertices of the triangle
+    Vector3 v0 = vertex[0]; // First vertex (x0, y0, z0)
+    Vector3 v1 = vertex[1]; // Second vertex (x1, y1, z1)
+    Vector3 v2 = vertex[2]; // Third vertex (x2, y2, z2)
 
-    // 1. Calculate two edge vectors from the first vertex
-    Vector3 v01 = vertex[1].sub(vertex[0]);
-    Vector3 v02 = vertex[2].sub(vertex[0]);
+    // Calculate the area of the whole triangle using cross product
+    float denom = (v1.y() - v2.y()) * (v0.x() - v2.x()) + 
+                  (v2.x() - v1.x()) * (v0.y() - v2.y());
 
-    // 2. Calculate the Normal vector of the triangle using Cross Product
-    // The Normal (A, B, C) defines the orientation of the plane.
-    Vector3 normal = Vector3.cross(v01, v02);
+    // Barycentric weights
+    float w0 = ((v1.y() - v2.y()) * (x - v2.x()) + 
+                (v2.x() - v1.x()) * (y - v2.y())) / denom;
 
-    // 3. Solve for Z using the Plane Equation:
-    // A(x - x0) + B(y - y0) + C(z - z0) = 0
-    //
-    // Rearranging to solve for z:
-    // C(z - z0) = -A(x - x0) - B(y - y0)
-    // z = z0 - (A * (x - x0) + B * (y - y0)) / C
+    float w1 = ((v2.y() - v0.y()) * (x - v2.x()) + 
+                (v0.x() - v2.x()) * (y - v2.y())) / denom;
 
-    // Prevent division by zero if the triangle is perpendicular to the camera (C is 0)
-    if (Math.abs(normal.z) < 1e-6) {
-        return vertex[0].z;
-    }
+    float w2 = 1.0f - w0 - w1;
 
-    float diffX = x - vertex[0].x;
-    float diffY = y - vertex[0].y;
-
-    float z = vertex[0].z - (normal.x * diffX + normal.y * diffY) / normal.z;
-
-    return z;
+    // Interpolate depth using barycentric weights
+    //System.out.println(w0 * v0.z() + w1 * v1.z() + w2 * v2.z());
+    return w0 * v0.z() + w1 * v1.z() + w2 * v2.z();
 }
 
 
@@ -226,11 +220,32 @@ float[] barycentric(Vector3 P, Vector4[] verts) {
     Vector3 B = verts[1].homogenized();
     Vector3 C = verts[2].homogenized();
 
-    // TODO HW4
-    // Calculate the barycentric coordinates of point P in the triangle verts using
-    // the barycentric coordinate system.
+    Vector4 AW = verts[0];
+    Vector4 BW = verts[1];
+    Vector4 CW = verts[2];
 
-    float[] result = { 0.0, 0.0, 0.0 };
+    float alpha = ((B.y - C.y) * (P.x - C.x) + (C.x - B.x) * (P.y - C.y)) /
+                   ((B.y - C.y) * (A.x - C.x) + (C.x - B.x) * (A.y - C.y));
+    float beta = ((C.y - A.y) * (P.x - C.x) + (A.x - C.x) * (P.y - C.y)) /
+                  ((B.y - C.y) * (A.x - C.x) + (C.x - B.x) * (A.y - C.y));
+    float gamma = 1.0f - alpha - beta;
 
+    alpha /= (AW.w + alpha * (BW.w - AW.w) + beta * (CW.w - AW.w));
+    beta /= (AW.w + alpha * (BW.w - AW.w) + beta * (CW.w - AW.w));
+    gamma /= (AW.w + alpha * (BW.w - AW.w) + beta * (CW.w - AW.w));
+    
+    float[] result={alpha, beta, gamma};
     return result;
+}
+
+Vector3 interpolation(float[] abg, Vector3[] v) {
+    return v[0].mult(abg[0]).add(v[1].mult(abg[1])).add(v[2].mult(abg[2]));
+}
+
+Vector4 interpolation(float[] abg, Vector4[] v) {
+    return v[0].mult(abg[0]).add(v[1].mult(abg[1])).add(v[2].mult(abg[2]));
+}
+
+float interpolation(float[] abg, float[] v) {
+    return v[0] * abg[0] + v[1] * abg[1] + v[2] * abg[2];
 }

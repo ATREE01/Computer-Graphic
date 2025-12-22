@@ -1,0 +1,156 @@
+public class PhongVertexShader extends VertexShader {
+    Vector4[][] main(Object[] attribute, Object[] uniform) {
+        Vector3[] aVertexPosition = (Vector3[]) attribute[0];
+        Vector3[] aVertexNormal = (Vector3[]) attribute[1];
+        Matrix4 MVP = (Matrix4) uniform[0];
+        Matrix4 M = (Matrix4) uniform[1];
+        
+        Vector4[] gl_Position = new Vector4[3];
+        Vector4[] w_position = new Vector4[3];
+        Vector4[] w_normal = new Vector4[3];
+
+        for (int i = 0; i < 3; i++) {
+            gl_Position[i] = MVP.mult(aVertexPosition[i].getVector4(1.0));
+            w_position[i] = M.mult(aVertexPosition[i].getVector4(1.0));
+            w_normal[i] = M.mult(aVertexNormal[i].getVector4(0.0));
+        }
+        return new Vector4[][] { gl_Position, w_position, w_normal };
+    }
+}
+
+public class PhongFragmentShader extends FragmentShader {
+    Vector4 main(Object[] varying) {
+        Vector3 position   = (Vector3) varying[0];
+        Vector3 w_position = (Vector3) varying[1];
+        Vector3 w_normal   = ((Vector3) varying[2]).unit_vector();
+        Vector3 albedo_vec = (Vector3) varying[3];
+        Vector3 kdksm      = (Vector3) varying[4];
+
+        Vector3 L = (basic_light.transform.position.sub(w_position)).unit_vector();
+        Vector3 V = (main_camera.transform.position.sub(w_position)).unit_vector();
+        
+        Vector3 ambient = AMBIENT_LIGHT.product(basic_light.light_color);
+        Vector3 diffuse = basic_light.light_color.mult(kdksm.x * Math.max(Vector3.dot(w_normal, L), 0.0));
+        
+        Vector3 R = w_normal.mult(2.0f * Vector3.dot(w_normal, L)).sub(L).unit_vector();
+        float specFactor = (float) Math.pow(Math.max(Vector3.dot(V, R), 0.0), kdksm.z);
+        Vector3 specular = basic_light.light_color.mult(kdksm.y * specFactor);
+
+        Vector3 final_rgb = albedo_vec.product(ambient.add(diffuse).add(specular));
+        return new Vector4(final_rgb.x, final_rgb.y, final_rgb.z, 1.0f);
+    }
+}
+
+public class FlatVertexShader extends VertexShader {
+    Vector4[][] main(Object[] attribute, Object[] uniform) {
+        Vector3[] aVertexPosition = (Vector3[]) attribute[0];
+        Matrix4 MVP = (Matrix4) uniform[0];
+        Matrix4 M = (Matrix4) uniform[1];
+
+        // 計算面法線
+        Vector3 T1 = aVertexPosition[1].sub(aVertexPosition[0]);
+        Vector3 T2 = aVertexPosition[2].sub(aVertexPosition[0]);
+        Vector3 N = Vector3.cross(T1, T2).unit_vector();
+
+        Vector4[] gl_Position = new Vector4[3];
+        Vector4[] w_position = new Vector4[3];
+        Vector4[] w_normal = new Vector4[3];
+
+        for (int i = 0; i < 3; i++) {
+            gl_Position[i] = MVP.mult(aVertexPosition[i].getVector4(1.0));
+            w_position[i] = M.mult(aVertexPosition[i].getVector4(1.0));
+            w_normal[i] = M.mult(N.getVector4(0.0));
+        }
+        return new Vector4[][] { gl_Position, w_position, w_normal };
+    }
+}
+
+public class FlatFragmentShader extends FragmentShader {
+    Vector4 main(Object[] varying) {
+        Vector3 w_position = (Vector3)varying[1];
+        Vector3 w_normal   = (Vector3)varying[2];
+        Vector3 albedo_vec = (Vector3)varying[3];
+        Vector3 kdksm      = (Vector3)varying[4];
+
+        Vector3 L = (basic_light.transform.position.sub(w_position)).unit_vector();
+        Vector3 V = (main_camera.transform.position.sub(w_position)).unit_vector();
+        Vector3 N = w_normal.unit_vector();
+
+        Vector3 ambient = AMBIENT_LIGHT.product(basic_light.light_color);
+        Vector3 diffuse = basic_light.light_color.mult(kdksm.x * Math.max(Vector3.dot(N, L), 0.0));
+        
+        Vector3 R = N.mult(2.0 * Vector3.dot(L, N)).sub(L).unit_vector();
+        float specFactor = (float) Math.pow(Math.max(Vector3.dot(V, R), 0.0), kdksm.z);
+        Vector3 specular = basic_light.light_color.mult(kdksm.y * specFactor);
+
+        Vector3 final_rgb = albedo_vec.product(ambient.add(diffuse).add(specular));
+        return new Vector4(final_rgb.x, final_rgb.y, final_rgb.z, 1.0);
+    }
+}
+
+public class GouraudVertexShader extends VertexShader {
+    Vector4[][] main(Object[] attribute, Object[] uniform) {
+        Vector3[] aPos = (Vector3[])attribute[0];
+        Vector3[] aNorm = (Vector3[])attribute[1];
+        Vector3 albedo_vec = (Vector3)attribute[2];
+        Vector3 kdksm = (Vector3)attribute[3];
+        
+        Matrix4 MVP = (Matrix4)uniform[0];
+        Matrix4 M = (Matrix4)uniform[1];
+
+        Vector4[] gl_Position = new Vector4[3];
+        Vector4[] pointColor = new Vector4[3];
+
+        // 取得光源與相機實體
+        Light light = basic_light;
+        Camera cam = main_camera;
+
+        for (int i = 0; i < 3; i++) {
+            // 1. 座標轉換
+            gl_Position[i] = MVP.mult(aPos[i].getVector4(1.0));
+            Vector3 w_pos = M.mult(aPos[i].getVector4(1.0)).xyz();
+            Vector3 w_norm = M.mult(aNorm[i].getVector4(0.0)).xyz().unit_vector();
+
+            // 2. 準備向量
+            Vector3 L = (light.transform.position.sub(w_pos)).unit_vector();
+            Vector3 V = (cam.transform.position.sub(w_pos)).unit_vector();
+            Vector3 R = w_norm.mult(2.0f * Vector3.dot(w_norm, L)).sub(L).unit_vector();
+
+            // 3. 計算 Ambient (環境光) - 確保這項不為 0
+            Vector3 ambient_part = new Vector3(0.15f); // 強制給予 0.15 的基礎亮度
+            if (AMBIENT_LIGHT != null) {
+                ambient_part = AMBIENT_LIGHT.product(light.light_color);
+            }
+
+            // 4. 計算 Diffuse (漫反射) - 記得乘上 light.intensity
+            float diff_factor = Math.max(Vector3.dot(w_norm, L), 0.0f);
+            Vector3 diffuse_part = light.light_color.mult(kdksm.x * diff_factor * light.intensity);
+            
+            // 5. 計算 Specular (鏡面反射)
+            float spec_factor = (float) Math.pow(Math.max(Vector3.dot(V, R), 0.0f), kdksm.z);
+            Vector3 specular_part = light.light_color.mult(kdksm.y * spec_factor * light.intensity);
+
+            // 6. 顏色合成
+            Vector3 total_light = ambient_part.add(diffuse_part).add(specular_part);
+            Vector3 final_rgb = albedo_vec.product(total_light);
+            
+            pointColor[i] = final_rgb.getVector4(1.0);
+        }
+        return new Vector4[][] { gl_Position, pointColor };
+    }
+}
+
+public class GouraudFragmentShader extends FragmentShader {
+    Vector4 main(Object[] varying) {
+        // varying[0] 是 position，varying[1] 是插值後的 pointColor
+        return new Vector4(0.0f, 1.0f, 0.0f, 1.0f);
+        //Vector3 shading_rgb = (Vector3)varying[1];
+        
+        // 限制顏色範圍
+        //float r = Math.max(0f, Math.min(shading_rgb.x, 1.0f));
+        //float g = Math.max(0f, Math.min(shading_rgb.y, 1.0f));
+        //float b = Math.max(0f, Math.min(shading_rgb.z, 1.0f));
+        
+        //return new Vector4(r, g, b, 1.0);
+    }
+}

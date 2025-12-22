@@ -57,17 +57,13 @@ static public class Matrix4{
     // TODO HW2
     // You need to implement the translate matrix here.
     makeIdentity();
-    m[3] = t.x;
-    m[7] = t.y;
-    m[11] = t.z;
+    Translate(t);
   }
   void makeScale(Vector3 s) {
     // TODO HW2
     // You need to implement the scale matrix here.     
-   makeIdentity();
-   m[0] = s.x;
-   m[5] = s.y;
-   m[10] = s.z;
+    makeIdentity();
+    stretch(s);
   }
   
   void makeMirror(){
